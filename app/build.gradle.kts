@@ -32,6 +32,8 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         buildConfigField("String", "UPDATE_API", "\"$updateApi\"")
+        // 函式庫只保留這兩種語言的文字
+        resourceConfigurations += listOf("zh-rTW", "en")
     }
 
     signingConfigs {
@@ -76,5 +78,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
     implementation(libs.telephoto)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
     testImplementation(libs.junit)
 }

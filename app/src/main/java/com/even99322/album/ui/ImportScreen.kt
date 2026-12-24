@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +70,9 @@ fun ImportScreen(vm: AlbumViewModel) {
     val selected = remember(all, selectedIds) { all.filter { it.id in selectedIds } }
 
     val askPermission = rememberLauncherForActivityResult(RequestMultiplePermissions()) { vm.refreshDevicePhotos() }
+    LaunchedEffect(Unit) {
+        if (vm.needsVideoAccess()) askPermission.launch(DeviceMedia.PERMISSIONS)
+    }
     LifecycleResumeEffect(Unit) {
         vm.refreshDevicePhotos()
         onPauseOrDispose { }
@@ -80,7 +84,7 @@ fun ImportScreen(vm: AlbumViewModel) {
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         topBar = {
             TopAppBar(
-                title = { Text(if (selected.isEmpty()) "選擇要存入的相片" else "已選 ${selected.size} 張") },
+                title = { Text(if (selected.isEmpty()) "選擇要存入的項目" else "已選 ${selected.size} 項") },
                 navigationIcon = {
                     IconButton(onClick = { vm.open(Screen.Album) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
@@ -105,7 +109,7 @@ fun ImportScreen(vm: AlbumViewModel) {
                         Button(
                             onClick = { vm.import(selected, removeOriginals) },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (removeOriginals) "移入 ${selected.size} 張" else "複製 ${selected.size} 張") }
+                        ) { Text(if (removeOriginals) "移入 ${selected.size} 項" else "複製 ${selected.size} 項") }
                     }
                 }
             }
@@ -121,7 +125,7 @@ fun ImportScreen(vm: AlbumViewModel) {
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("目前只能看到你允許的相片", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text("目前只能看到你允許的項目", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { askPermission.launch(DeviceMedia.PERMISSIONS) }) { Text("選擇更多") }
                 }
             }
@@ -148,6 +152,7 @@ fun ImportScreen(vm: AlbumViewModel) {
                     PhotoCell(
                         model = photo,
                         description = photo.name,
+                        durationMs = photo.durationMs,
                         selected = isSelected,
                         onClick = { selectedIds = if (isSelected) selectedIds - photo.id else selectedIds + photo.id },
                     )
@@ -162,14 +167,14 @@ private fun NeedAccess(onAllow: () -> Unit) {
     val context = LocalContext.current
     Box(Modifier.fillMaxSize().padding(40.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("需要相片存取權限", style = MaterialTheme.typography.titleLarge)
+            Text("需要相片和影片存取權限", style = MaterialTheme.typography.titleLarge)
             Text(
-                "允許之後，才能從手機相簿挑選相片存進來。建議選「全部允許」。",
+                "允許之後，才能從手機相簿挑選要存進來的項目。建議選「全部允許」。",
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
-            Button(onClick = onAllow) { Text("允許存取相片") }
+            Button(onClick = onAllow) { Text("允許存取") }
             TextButton(
                 onClick = {
                     context.startActivity(

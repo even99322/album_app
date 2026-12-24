@@ -17,6 +17,7 @@ class AlbumApp : Application(), SingletonImageLoader.Factory {
     val store by lazy { PhotoStore(this) }
     val media by lazy { DeviceMedia(this) }
     val updater by lazy { Updater(this, MainScope()) }
+    val lock by lazy { AppLock(this) }
 
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
         .components {

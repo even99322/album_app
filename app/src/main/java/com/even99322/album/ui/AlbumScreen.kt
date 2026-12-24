@@ -57,7 +57,7 @@ private enum class AlbumDialog { DELETE, EXPORT, ABOUT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlbumScreen(vm: AlbumViewModel) {
+fun AlbumScreen(vm: AlbumViewModel, onAllowInstall: () -> Unit) {
     val photos = vm.store.photos.collectAsStateWithLifecycle().value ?: return
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var dialog by remember { mutableStateOf<AlbumDialog?>(null) }
@@ -76,7 +76,7 @@ fun AlbumScreen(vm: AlbumViewModel) {
         topBar = {
             if (selecting) {
                 TopAppBar(
-                    title = { Text("已選 ${selected.size} 張") },
+                    title = { Text("已選 ${selected.size} 項") },
                     navigationIcon = {
                         IconButton(onClick = { selectedIds = emptySet() }) { Icon(Icons.Default.Close, "取消選取") }
                     },
@@ -99,15 +99,15 @@ fun AlbumScreen(vm: AlbumViewModel) {
         floatingActionButton = {
             if (!selecting) {
                 ExtendedFloatingActionButton(
-                    text = { Text("加入相片") },
-                    icon = { Icon(Icons.Default.Add, "加入相片") },
+                    text = { Text("加入") },
+                    icon = { Icon(Icons.Default.Add, "加入相片或影片") },
                     onClick = { vm.open(Screen.Import) },
                 )
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            UpdateBanner(vm.updater)
+            UpdateBanner(vm.updater, onAllowInstall)
             if (photos.isEmpty()) {
                 EmptyAlbum()
             } else {
@@ -128,7 +128,7 @@ fun AlbumScreen(vm: AlbumViewModel) {
             vm.export(selected, remove)
             selectedIds = emptySet()
         }
-        AlbumDialog.ABOUT -> AboutDialog(photos, close, onCheck = { close(); vm.updater.check() })
+        AlbumDialog.ABOUT -> AboutDialog(photos, vm.lock.available, close, onCheck = { close(); vm.updater.check() })
         null -> Unit
     }
 }
@@ -166,6 +166,7 @@ private fun PhotoGrid(
                 PhotoCell(
                     model = store.thumb(photo),
                     description = photo.name,
+                    durationMs = photo.durationMs,
                     selected = if (selecting) photo.id in selectedIds else null,
                     onClick = { if (selecting) onToggle(photo) else onOpen(photo) },
                     onLongClick = { onToggle(photo) },
@@ -178,9 +179,9 @@ private fun PhotoGrid(
 @Composable
 private fun EmptyAlbum() = Box(Modifier.fillMaxSize().padding(40.dp), contentAlignment = Alignment.Center) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("還沒有相片", style = MaterialTheme.typography.titleLarge)
+        Text("還沒有相片或影片", style = MaterialTheme.typography.titleLarge)
         Text(
-            "按「加入相片」把手機裡的相片移進來。存入後只有在這個 App 裡才看得到。",
+            "按「加入」把手機裡的相片或影片移進來。存入後只有在這個 App 裡才看得到。",
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp, bottom = 80.dp),
@@ -189,16 +190,17 @@ private fun EmptyAlbum() = Box(Modifier.fillMaxSize().padding(40.dp), contentAli
 }
 
 @Composable
-private fun AboutDialog(photos: List<Photo>, onDismiss: () -> Unit, onCheck: () -> Unit) {
+private fun AboutDialog(photos: List<Photo>, lockAvailable: Boolean, onDismiss: () -> Unit, onCheck: () -> Unit) {
     val size = Formatter.formatFileSize(LocalContext.current, photos.sumOf { it.size })
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("私密相簿 ${BuildConfig.VERSION_NAME}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("共 ${photos.size} 張相片，使用 $size")
+                Text("共 ${photos.size} 項，使用 $size")
+                if (!lockAvailable) Text("手機沒有設定螢幕鎖，所以相簿也不會上鎖。")
                 Text(
-                    "相片只存在這個 App 裡。解除安裝或清除資料會一併刪除相片，換手機或移除 App 前請先匯出。",
+                    "相片和影片只存在這個 App 裡。解除安裝或清除資料會一併刪除，換手機或移除 App 前請先匯出。",
                     color = MaterialTheme.colorScheme.error,
                 )
             }

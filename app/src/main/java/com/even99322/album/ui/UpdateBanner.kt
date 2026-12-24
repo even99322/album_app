@@ -1,11 +1,6 @@
 package com.even99322.album.ui
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,14 +25,9 @@ import com.even99322.album.update.Updater
 import com.even99322.album.update.Updater.State
 
 @Composable
-fun UpdateBanner(updater: Updater) {
+fun UpdateBanner(updater: Updater, onAllowInstall: () -> Unit) {
     val state by updater.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-
-    // 第一次更新時，系統會要求允許本 App 安裝應用程式
-    val allowInstall = rememberLauncherForActivityResult(StartActivityForResult()) {
-        (updater.state.value as? State.Ready)?.let { if (updater.canInstall()) updater.install(it) }
-    }
 
     when (val s = state) {
         State.Idle -> Unit
@@ -54,21 +44,11 @@ fun UpdateBanner(updater: Updater) {
         }
         is State.Downloading -> Banner("正在下載 ${s.release.version}", progress = s.progress)
         is State.Ready -> Banner(
-            "新版本 ${s.release.version} 已下載。安裝時 App 會關閉，完成後再打開即可，相片不受影響。",
+            "新版本 ${s.release.version} 已下載。安裝時 App 會關閉，完成後再打開即可，裡面的檔案不受影響。",
         ) {
             Button(
-                onClick = {
-                    if (updater.canInstall()) {
-                        updater.install(s)
-                    } else {
-                        allowInstall.launch(
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.fromParts("package", BuildConfig.APPLICATION_ID, null),
-                            ),
-                        )
-                    }
-                },
+                // 第一次更新時，系統會要求允許本 App 安裝應用程式
+                onClick = { if (updater.canInstall()) updater.install(s) else onAllowInstall() },
             ) { Text("安裝") }
         }
         is State.Installing -> Banner("正在安裝 ${s.release.version}…")

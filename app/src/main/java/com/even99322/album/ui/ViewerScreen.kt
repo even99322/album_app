@@ -66,10 +66,15 @@ fun ViewerScreen(vm: AlbumViewModel, startId: String) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, key = { photos[it].id }, pageSpacing = 16.dp) { page ->
+            val photo = photos[page]
+            if (photo.isVideo) {
+                VideoPage(vm.store.file(photo), vm.store.thumb(photo), active = pager.settledPage == page) { showBars = it }
+                return@HorizontalPager
+            }
             val imageState = rememberZoomableImageState()
             ZoomableAsyncImage(
-                model = vm.store.file(photos[page]),
-                contentDescription = photos[page].name,
+                model = vm.store.file(photo),
+                contentDescription = photo.name,
                 state = imageState,
                 onClick = { showBars = !showBars },
                 modifier = Modifier.fillMaxSize(),

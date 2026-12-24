@@ -19,4 +19,9 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         (application as AlbumApp).updater.checkOnOpen()
     }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) (application as AlbumApp).lock.lock()
+    }
 }

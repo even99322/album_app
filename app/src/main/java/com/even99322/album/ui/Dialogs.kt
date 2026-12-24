@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DeleteDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("永久刪除 $count 張相片？") },
+    title = { Text("永久刪除 $count 項？") },
     text = { Text("刪除後無法復原。如果想留在手機相簿，請改用「匯出」。") },
     confirmButton = {
         TextButton(onClick = { onDismiss(); onConfirm() }) {
@@ -37,10 +37,10 @@ fun ExportDialog(count: Int, onDismiss: () -> Unit, onConfirm: (remove: Boolean)
     var remove by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("匯出 $count 張到手機相簿？") },
+        title = { Text("匯出 $count 項到手機相簿？") },
         text = {
             Column {
-                Text("匯出後，其他 App 就能看到這些相片。")
+                Text("匯出後，其他 App 就能看到這些檔案。")
                 CheckRow("匯出後從私密相簿移除", remove, Modifier.padding(top = 8.dp)) { remove = it }
             }
         },
