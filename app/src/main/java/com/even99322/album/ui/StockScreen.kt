@@ -1,29 +1,32 @@
 package com.even99322.album.ui
 
-import android.widget.Toast
+import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,105 +45,135 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.even99322.album.AppLock
+import com.even99322.album.stock.ALL_STOCKS
 import com.even99322.album.stock.Close
 import com.even99322.album.stock.Quote
+import com.even99322.album.stock.Source
 import com.even99322.album.stock.Stock
 import com.even99322.album.stock.StockFeed
-import com.even99322.album.stock.WATCHLIST
-import java.time.LocalDate
+import com.even99322.album.stock.TAIEX
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
-/** 台股慣例：紅漲綠跌。數字旁一律有正負號或箭頭，不只靠顏色分辨。 */
-class StockColors(dark: Boolean) {
-    val background = if (dark) Color.Black else Color(0xFFF2F2F7)
-    val card = if (dark) Color(0xFF1C1C1E) else Color.White
-    val line = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
-    val ink = if (dark) Color.White else Color(0xFF111114)
-    val muted = if (dark) Color(0xFF9A9AA2) else Color(0xFF6A6A70)
-    private val up = if (dark) Color(0xFFFF6961) else Color(0xFFD0342C)
-    private val down = if (dark) Color(0xFF3DD07F) else Color(0xFF17804A)
+/** 深藍底的看盤配色，不跟著系統的淺色模式變。數字旁一律有正負號或箭頭，不只靠顏色分辨。 */
+class StockColors(redUp: Boolean) {
+    val background = Color(0xFF0F1420)
+    val card = Color(0xFF151B28)
+    val inner = Color(0xFF1B2333)
+    val line = Color(0xFF273046)
+    val ink = Color(0xFFE6E9F0)
+    val muted = Color(0xFF8A94A8)
+    val accent = Color(0xFF4EA1FF)
+    private val red = Color(0xFFF0475A)
+    private val green = Color(0xFF22B07D)
+    private val up = if (redUp) red else green
+    private val down = if (redUp) green else red
 
     fun trend(change: Double) = if (change > 0) up else if (change < 0) down else muted
-    fun badge(change: Double) =
-        if (change > 0) Color(0xFFD0342C) else if (change < 0) Color(0xFF17804A) else Color(0xFF6A6A70)
 }
 
-private val today = DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.TAIWAN)
 private val shortDate = DateTimeFormatter.ofPattern("M/d")
 
-fun Double.price(): String = String.format(Locale.US, "%,.2f", this)
-private fun Double.signed(): String = String.format(Locale.US, "%+,.2f", this)
+private fun Double.fixed(digits: Int): String = String.format(Locale.US, "%,.${digits}f", this)
+fun Stock.format(price: Double): String = price.fixed(digits)
+fun Double.percent(): String = String.format(Locale.US, "%+,.2f%%", this)
+
+private enum class StockTab(val icon: String, val label: String) {
+    MARKET("📈", "市場"),
+    SECTORS("🧭", "板塊"),
+    QUANT("🧮", "量化"),
+    ACCOUNT("💼", "帳戶"),
+    REPLAY("⏪", "回放"),
+    LEARN("📘", "學習"),
+    SETTINGS("⚙️", "設定"),
+}
 
 @Composable
 fun StockScreen(feed: StockFeed, lock: AppLock) {
-    val context = LocalContext.current
-    val colors = StockColors(isSystemInDarkTheme())
-    val quotes by feed.quotes.collectAsStateWithLifecycle()
-    val history by feed.history.collectAsStateWithLifecycle()
-    var symbol by rememberSaveable { mutableStateOf(WATCHLIST.first().symbol) }
-    val selected = WATCHLIST.first { it.symbol == symbol }
-    KeepUpdated(feed) { WATCHLIST.first { it.symbol == symbol } }
+    val redUp by feed.redUp.collectAsStateWithLifecycle()
+    val colors = StockColors(redUp)
+    var tab by rememberSaveable { mutableStateOf(StockTab.MARKET) }
+    // 空字串代表還沒點過，圖表先顯示大盤
+    var symbol by rememberSaveable { mutableStateOf("") }
+    DarkSystemBars()
+    KeepUpdated(feed) { ALL_STOCKS.find { it.symbol == symbol } ?: TAIEX }
+    BackHandler(enabled = tab != StockTab.MARKET) { tab = StockTab.MARKET }
 
     Column(
-        Modifier.fillMaxSize().background(colors.background).verticalScroll(rememberScrollState()).safeDrawingPadding(),
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Text(
-                "股市",
-                color = colors.ink,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                // 忘記順序時的後路：長按標題，驗證指紋後重新設定
-                modifier = Modifier.pointerInput(Unit) {
-                    detectTapGestures(
-                        onLongPress = {
-                            if (lock.canVerify) {
-                                lock.requestSetup(context)
-                            } else {
-                                Toast.makeText(context, "請先設定手機螢幕鎖", Toast.LENGTH_SHORT).show()
-                            }
-                        },
+        Box(Modifier.weight(1f).fillMaxWidth().background(colors.background)) {
+            when (tab) {
+                StockTab.MARKET -> MarketTab(feed, lock, colors, symbol) { symbol = it }
+                StockTab.SECTORS -> SectorsTab(feed, colors)
+                StockTab.QUANT -> QuantTab(feed, colors)
+                StockTab.ACCOUNT -> AccountTab(colors)
+                StockTab.REPLAY -> ReplayTab(feed, colors)
+                StockTab.LEARN -> LearnTab(colors)
+                StockTab.SETTINGS -> SettingsTab(feed, colors)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+        Row(Modifier.fillMaxWidth().background(colors.card).padding(4.dp)) {
+            StockTab.entries.forEach { item ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (item == tab) colors.inner else Color.Transparent)
+                        .selectable(item == tab, role = Role.Tab) { tab = item }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(item.icon, fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics { })
+                    Text(
+                        item.label,
+                        color = if (item == tab) colors.ink else colors.muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
-                },
-            )
-            Text(
-                today.format(LocalDate.now(StockFeed.TAIPEI)),
-                color = colors.muted,
-                fontSize = 14.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f).padding(bottom = 4.dp),
-            )
+                }
+            }
         }
-        StockPanel(selected, quotes[symbol], history[symbol].orEmpty(), colors)
-        StockList(quotes, history, colors, selected = symbol) { stock ->
-            symbol = stock.symbol
-            lock.tap(stock.symbol)?.let { lock.requestOpen(context, it) }
+    }
+}
+
+/** 底色固定是深色，狀態列圖示要跟著用淺色；離開時還原。 */
+@Composable
+fun DarkSystemBars() {
+    val window = (LocalView.current.context as? Activity)?.window ?: return
+    DisposableEffect(window) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val status = bars.isAppearanceLightStatusBars
+        val navigation = bars.isAppearanceLightNavigationBars
+        bars.isAppearanceLightStatusBars = false
+        bars.isAppearanceLightNavigationBars = false
+        onDispose {
+            bars.isAppearanceLightStatusBars = status
+            bars.isAppearanceLightNavigationBars = navigation
         }
-        val updated = quotes[symbol]?.let { "${shortDate.format(it.date)} ${it.time}　" }.orEmpty()
-        Text(
-            "${updated}資料來源：臺灣證券交易所",
-            color = colors.muted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(16.dp),
-        )
     }
 }
 
@@ -155,13 +188,20 @@ fun KeepUpdated(feed: StockFeed, selected: () -> Stock) {
 
 @Composable
 fun StockList(
+    stocks: List<Stock>,
     quotes: Map<String, Quote>,
     history: Map<String, List<Close>>,
     colors: StockColors,
     selected: String?,
     onTap: (Stock) -> Unit,
-) = Column(Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(colors.card)) {
-    WATCHLIST.forEachIndexed { index, stock ->
+) = Column(
+    Modifier
+        .padding(horizontal = 10.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .background(colors.card)
+        .border(1.dp, colors.line, RoundedCornerShape(12.dp)),
+) {
+    stocks.forEachIndexed { index, stock ->
         if (index > 0) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(colors.line))
         val quote = quotes[stock.symbol]
         Row(
@@ -174,8 +214,11 @@ fun StockList(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(stock.name, color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, style = tight)
-                Text(if (stock.isIndex) "TWSE" else stock.symbol, color = colors.muted, fontSize = 11.sp, style = tight)
+                Text(
+                    stock.name, color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, style = tight,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(stock.label, color = colors.muted, fontSize = 11.sp, style = tight)
             }
             Sparkline(
                 history[stock.symbol].orEmpty().with(quote).map { it.price },
@@ -183,7 +226,7 @@ fun StockList(
                 Modifier.width(56.dp).height(24.dp),
             )
             Text(
-                quote?.price?.price() ?: "—",
+                quote?.price?.let(stock::format) ?: "—",
                 color = colors.ink,
                 fontSize = 15.sp,
                 textAlign = TextAlign.End,
@@ -191,7 +234,7 @@ fun StockList(
                 modifier = Modifier.width(92.dp),
             )
             Text(
-                quote?.percent?.let { "${it.signed()}%" } ?: "—",
+                quote?.percent?.percent() ?: "—",
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -199,8 +242,8 @@ fun StockList(
                 style = numbers,
                 modifier = Modifier
                     .padding(start = 10.dp)
-                    .width(70.dp)
-                    .background(colors.badge(quote?.change ?: 0.0), RoundedCornerShape(6.dp))
+                    .width(72.dp)
+                    .background(colors.trend(quote?.change ?: 0.0).copy(alpha = 0.3f), RoundedCornerShape(6.dp))
                     .padding(vertical = 4.dp),
             )
         }
@@ -208,26 +251,26 @@ fun StockList(
 }
 
 @Composable
-private fun StockPanel(stock: Stock, quote: Quote?, history: List<Close>, colors: StockColors) {
+fun StockPanel(stock: Stock, quote: Quote?, history: List<Close>, colors: StockColors) {
     val closes = history.with(quote)
     var pointed by remember(stock) { mutableStateOf<Int?>(null) }
     val point = pointed?.let { closes.getOrNull(it) }
 
     Column(
         Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(colors.card)
+            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stock.name, color = colors.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (!stock.isIndex) Text(stock.symbol, color = colors.muted, fontSize = 13.sp)
+            Text(stock.label, color = colors.muted, fontSize = 13.sp)
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                quote?.price?.price() ?: "—",
+                quote?.price?.let(stock::format) ?: "—",
                 color = colors.ink,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
@@ -236,7 +279,7 @@ private fun StockPanel(stock: Stock, quote: Quote?, history: List<Close>, colors
             if (quote != null) {
                 val arrow = if (quote.change > 0) "▲" else if (quote.change < 0) "▼" else ""
                 Text(
-                    "$arrow ${abs(quote.change).price()} (${quote.percent.signed()}%)",
+                    "$arrow ${stock.format(abs(quote.change))} (${quote.percent.percent()})",
                     color = colors.trend(quote.change),
                     fontSize = 14.sp,
                     style = numbers,
@@ -245,7 +288,7 @@ private fun StockPanel(stock: Stock, quote: Quote?, history: List<Close>, colors
             }
         }
         Text(
-            if (point != null) "${shortDate.format(point.date)} 收盤 ${point.price.price()}" else "近一個月收盤",
+            if (point != null) "${shortDate.format(point.date)} 收盤 ${stock.format(point.price)}" else "近一個月收盤",
             color = if (point != null) colors.ink else colors.muted,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 6.dp),
@@ -260,8 +303,8 @@ private fun StockPanel(stock: Stock, quote: Quote?, history: List<Close>, colors
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End,
             ) {
-                Text(closes.maxOfOrNull { it.price }?.price().orEmpty(), color = colors.muted, fontSize = 10.sp, style = numbers)
-                Text(closes.minOfOrNull { it.price }?.price().orEmpty(), color = colors.muted, fontSize = 10.sp, style = numbers)
+                Text(closes.maxOfOrNull { it.price }?.let(stock::format).orEmpty(), color = colors.muted, fontSize = 10.sp, style = numbers)
+                Text(closes.minOfOrNull { it.price }?.let(stock::format).orEmpty(), color = colors.muted, fontSize = 10.sp, style = numbers)
             }
         }
         Row(Modifier.fillMaxWidth().padding(end = 66.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -269,11 +312,11 @@ private fun StockPanel(stock: Stock, quote: Quote?, history: List<Close>, colors
             Text(closes.lastOrNull()?.let { shortDate.format(it.date) }.orEmpty(), color = colors.muted, fontSize = 10.sp)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Stat("開盤", quote?.open?.price(), colors, Modifier.weight(1f))
-            Stat("最高", quote?.high?.price(), colors, Modifier.weight(1f))
-            Stat("最低", quote?.low?.price(), colors, Modifier.weight(1f))
-            Stat("昨收", quote?.previous?.price(), colors, Modifier.weight(1f))
-            if (!stock.isIndex) Stat("張數", quote?.volume?.let { "%,d".format(it) }, colors, Modifier.weight(1f))
+            Stat("開盤", quote?.open?.let(stock::format), colors, Modifier.weight(1f))
+            Stat("最高", quote?.high?.let(stock::format), colors, Modifier.weight(1f))
+            Stat("最低", quote?.low?.let(stock::format), colors, Modifier.weight(1f))
+            Stat("昨收", quote?.previous?.let(stock::format), colors, Modifier.weight(1f))
+            if (stock.source == Source.TWSE && !stock.isIndex) Stat("張數", quote?.volume?.let { "%,d".format(it) }, colors, Modifier.weight(1f))
         }
     }
 }
@@ -335,7 +378,7 @@ private fun Sparkline(prices: List<Double>, color: Color, modifier: Modifier) = 
     drawPath(linePath(points), color, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-private fun DrawScope.points(prices: List<Double>, inset: Float): List<Offset> {
+fun DrawScope.points(prices: List<Double>, inset: Float): List<Offset> {
     if (prices.size < 2) return emptyList()
     val low = prices.min()
     val range = (prices.max() - low).takeIf { it > 0 } ?: 1.0
@@ -347,15 +390,15 @@ private fun DrawScope.points(prices: List<Double>, inset: Float): List<Offset> {
     }
 }
 
-private fun linePath(points: List<Offset>) = Path().apply {
+fun linePath(points: List<Offset>) = Path().apply {
     moveTo(points.first().x, points.first().y)
     points.drop(1).forEach { lineTo(it.x, it.y) }
 }
 
 /** 每日收盤資料要到下午才有當天的，先用目前報價補上最後一點。 */
-private fun List<Close>.with(quote: Quote?): List<Close> =
+fun List<Close>.with(quote: Quote?): List<Close> =
     if (quote == null || isEmpty() || last().date > quote.date) this
     else (filter { it.date != quote.date } + Close(quote.date, quote.price)).takeLast(StockFeed.MONTH)
 
 private val tight = TextStyle(lineHeight = 16.sp)
-private val numbers = TextStyle(fontFeatureSettings = "tnum")
+val numbers = TextStyle(fontFeatureSettings = "tnum")

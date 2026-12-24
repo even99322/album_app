@@ -108,12 +108,17 @@ class AlbumViewModel(app: Application, val space: Space) : AndroidViewModel(app)
         viewModelScope.launch { _devicePhotos.value = media.photos() }
     }
 
-    /** @param byFolder 沒有指定相簿時，依手機裡的資料夾名稱分到同名相簿。 */
-    fun import(items: List<DevicePhoto>, removeOriginals: Boolean, albumId: Long?, byFolder: Boolean) = viewModelScope.launch {
+    /** @param albumPath 每個項目要放進 [albumId] 底下哪一層子相簿；空的就直接放在 [albumId]。 */
+    fun import(
+        items: List<DevicePhoto>,
+        removeOriginals: Boolean,
+        albumId: Long?,
+        albumPath: (DevicePhoto) -> List<String>,
+    ) = viewModelScope.launch {
         val stored = mutableListOf<Uri>()
         val error = runBatch("正在存入", items, DevicePhoto::size) { item, onBytes ->
             store.add(
-                space, albumId, item.folder.takeIf { byFolder },
+                space, albumId, albumPath(item),
                 item.name, item.mime, item.takenAt, item.size, item.durationMs, { media.open(item) }, onBytes,
             )
             stored += item.uri
@@ -167,8 +172,14 @@ class AlbumViewModel(app: Application, val space: Space) : AndroidViewModel(app)
         notify("已刪除 ${photos.size} 項")
     }
 
-    fun addToAlbum(photos: List<Photo>, name: String) = viewModelScope.launch {
-        store.addToAlbum(photos, space, name)
+    fun addToAlbum(photos: List<Photo>, album: Album) = viewModelScope.launch {
+        store.addToAlbum(photos, album.id)
+        notify("已加入「${album.name}」")
+    }
+
+    /** [parent] 為 null 時建立在最上層。 */
+    fun createAlbum(photos: List<Photo>, name: String, parent: Album? = null) = viewModelScope.launch {
+        store.createAlbum(photos, space, parent?.id, name)
         if (photos.isNotEmpty()) notify("已加入「$name」")
     }
 
@@ -178,7 +189,7 @@ class AlbumViewModel(app: Application, val space: Space) : AndroidViewModel(app)
     }
 
     fun renameAlbum(album: Album, name: String) = viewModelScope.launch {
-        if (!store.renameAlbum(album.id, name)) notify("已經有「$name」這本相簿")
+        if (!store.renameAlbum(album.id, name)) notify("同一層已經有「$name」這本相簿")
     }
 
     fun deleteAlbum(album: Album) = viewModelScope.launch { store.deleteAlbum(album.id) }

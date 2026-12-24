@@ -102,10 +102,17 @@ fun SelectionBottomBar(vm: AlbumViewModel, shelf: Shelf, album: Album?, selectio
     }
 
     when (dialog) {
-        SelectionDialog.ADD -> AddToAlbumDialog(shelf.albums.filter { it.id != album?.id }, close) {
-            vm.addToAlbum(selected, it)
-            selection.clear()
-        }
+        SelectionDialog.ADD -> AddToAlbumDialog(
+            shelf, shelf.albums.filter { it.id != album?.id }, close,
+            onCreate = {
+                vm.createAlbum(selected, it)
+                selection.clear()
+            },
+            onPick = {
+                vm.addToAlbum(selected, it)
+                selection.clear()
+            },
+        )
         SelectionDialog.EXPORT -> ExportDialog(selected.size, close) { remove ->
             vm.export(selected, remove)
             selection.clear()

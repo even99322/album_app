@@ -36,6 +36,8 @@ data class DevicePhoto(
     val size: Long,
     val takenAt: Long,
     val folder: String,
+    /** 所在資料夾的完整路徑，例如 Pictures/旅行/日本；直接放在最上層時是空字串。 */
+    val path: String,
     val durationMs: Long,
 ) {
     val isVideo: Boolean get() = mime.startsWith("video/")
@@ -69,7 +71,7 @@ class DeviceMedia(private val context: Context) {
         val columns = arrayOf(
             MediaColumns._ID, MediaColumns.DISPLAY_NAME, MediaColumns.MIME_TYPE, MediaColumns.SIZE,
             MediaColumns.DATE_TAKEN, MediaColumns.DATE_MODIFIED, MediaColumns.BUCKET_DISPLAY_NAME,
-            MediaColumns.DURATION,
+            MediaColumns.DURATION, MediaColumns.RELATIVE_PATH,
         )
         return resolver.query(collection(defaultMime), columns, null, null, null)?.use { c ->
             buildList {
@@ -82,6 +84,7 @@ class DeviceMedia(private val context: Context) {
                             size = c.getLong(3),
                             takenAt = c.getLong(4).takeIf { it > 0 } ?: (c.getLong(5) * 1000),
                             folder = c.getString(6) ?: "其他",
+                            path = c.getString(8).orEmpty().trim('/'),
                             durationMs = c.getLong(7),
                         ),
                     )

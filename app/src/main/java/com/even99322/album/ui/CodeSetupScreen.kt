@@ -3,7 +3,6 @@ package com.even99322.album.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.even99322.album.AppLock
 import com.even99322.album.data.Space
+import com.even99322.album.stock.ALL_STOCKS
 import com.even99322.album.stock.StockFeed
 import com.even99322.album.stock.WATCHLIST
 
@@ -55,7 +55,9 @@ fun WelcomeScreen(lock: AppLock) {
 /** 點兩次相同的順序才算設定完成。 */
 @Composable
 fun CodeSetupScreen(feed: StockFeed, lock: AppLock, space: Space, onDone: () -> Unit, onCancel: (() -> Unit)?) {
-    val colors = StockColors(isSystemInDarkTheme())
+    val redUp by feed.redUp.collectAsStateWithLifecycle()
+    val colors = StockColors(redUp)
+    DarkSystemBars()
     val quotes by feed.quotes.collectAsStateWithLifecycle()
     val history by feed.history.collectAsStateWithLifecycle()
     KeepUpdated(feed) { WATCHLIST.first() }
@@ -108,7 +110,7 @@ fun CodeSetupScreen(feed: StockFeed, lock: AppLock, space: Space, onDone: () -> 
             )
             Text(
                 if (space == Space.MAIN) {
-                    "忘記時，長按股市畫面左上角的「股市」，驗證指紋或螢幕鎖後就能重設。"
+                    "忘記時，長按股市畫面左上角的「市場」，驗證指紋或螢幕鎖後就能重設。"
                 } else {
                     "請務必記住。忘記這組順序就打不開隱藏相簿，App 裡沒有重設的方法。"
                 },
@@ -117,7 +119,7 @@ fun CodeSetupScreen(feed: StockFeed, lock: AppLock, space: Space, onDone: () -> 
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(AppLock.CODE_LENGTH) { i ->
-                    val name = entered.getOrNull(i)?.let { symbol -> WATCHLIST.first { it.symbol == symbol }.name }
+                    val name = entered.getOrNull(i)?.let { symbol -> ALL_STOCKS.first { it.symbol == symbol }.name }
                     Box(
                         Modifier
                             .weight(1f)
@@ -130,7 +132,7 @@ fun CodeSetupScreen(feed: StockFeed, lock: AppLock, space: Space, onDone: () -> 
                 }
             }
         }
-        StockList(quotes, history, colors, selected = null) { tap(it.symbol) }
+        StockList(ALL_STOCKS, quotes, history, colors, selected = null) { tap(it.symbol) }
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             if (onCancel != null) TextButton(onClick = onCancel) { Text("取消") }
             if (first != null || entered.isNotEmpty()) TextButton(onClick = { restart(null) }) { Text("重來") }
