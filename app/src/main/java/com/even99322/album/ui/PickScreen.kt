@@ -74,7 +74,7 @@ fun PickScreen(vm: AlbumViewModel, shelf: Shelf, pick: Screen.Pick) {
                     Button(
                         onClick = {
                             if (moving) vm.takeFromMain(selected, target?.id)
-                            else if (target != null) vm.addToAlbum(selected, target.name)
+                            else if (target != null) vm.addToAlbum(selected, target)
                             vm.back()
                         },
                         modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -91,7 +91,7 @@ fun PickScreen(vm: AlbumViewModel, shelf: Shelf, pick: Screen.Pick) {
                 ) {
                     item { FilterChip(albumId == null, { albumId = null }, { Text("全部") }) }
                     items(source.albums.filter { it.id != target?.id || moving }, key = { it.id }) {
-                        FilterChip(albumId == it.id, { albumId = it.id }, { Text(it.name) })
+                        FilterChip(albumId == it.id, { albumId = it.id }, { Text(source.label(it)) })
                     }
                 }
             }

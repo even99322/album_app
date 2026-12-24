@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.even99322.album.data.Album
+import com.even99322.album.data.Shelf
 
 @Composable
 fun DeleteDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
@@ -70,10 +71,17 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
 
 /** 選一本現有的相簿，或直接取名建立新的。 */
 @Composable
-fun AddToAlbumDialog(albums: List<Album>, onDismiss: () -> Unit, onPick: (name: String) -> Unit) {
+fun AddToAlbumDialog(
+    shelf: Shelf,
+    albums: List<Album>,
+    onDismiss: () -> Unit,
+    onCreate: (name: String) -> Unit,
+    onPick: (Album) -> Unit,
+) {
+    val sorted = remember(shelf, albums) { albums.map { it to shelf.label(it) }.sortedBy { it.second } }
     var naming by remember { mutableStateOf(albums.isEmpty()) }
     if (naming) {
-        NameDialog("新增相簿", "", onDismiss, onPick)
+        NameDialog("新增相簿", "", onDismiss, onCreate)
         return
     }
     AlertDialog(
@@ -82,8 +90,8 @@ fun AddToAlbumDialog(albums: List<Album>, onDismiss: () -> Unit, onPick: (name: 
         text = {
             LazyColumn {
                 item { ChoiceRow("＋ 新增相簿") { naming = true } }
-                items(albums, key = { it.id }) { album ->
-                    ChoiceRow("${album.name}（${album.photos.size}）") { onDismiss(); onPick(album.name) }
+                items(sorted, key = { it.first.id }) { (album, label) ->
+                    ChoiceRow("$label（${album.photos.size}）") { onDismiss(); onPick(album) }
                 }
             }
         },

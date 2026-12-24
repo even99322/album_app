@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Icon
@@ -104,6 +105,7 @@ fun PhotoGrid(
     bottomPadding: Dp,
     onClick: (Photo) -> Unit,
     onLongClick: ((Photo) -> Unit)? = null,
+    header: LazyGridScope.() -> Unit = {},
 ) {
     val count by columns.count.collectAsStateWithLifecycle()
     val months = remember(photos) {
@@ -117,6 +119,7 @@ fun PhotoGrid(
         verticalArrangement = Arrangement.spacedBy(GAP),
         modifier = Modifier.fillMaxSize().pinchColumns(columns),
     ) {
+        header()
         months.forEach { (month, group) ->
             item(key = month.toString(), span = { GridItemSpan(maxLineSpan) }) {
                 Text(

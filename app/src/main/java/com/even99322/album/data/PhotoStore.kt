@@ -40,14 +40,33 @@ data class Photo(
     val isVideo: Boolean get() = mime.startsWith("video/")
 }
 
-/** 使用者自己分類的相簿；一張相片可以同時在好幾本相簿裡。 */
-data class Album(val id: Long, val name: String, val photos: List<Photo>)
+/** 使用者自己分類的相簿；一張相片可以同時在好幾本相簿裡。[parentId] 為 null 代表最上層。 */
+data class Album(val id: Long, val name: String, val photos: List<Photo>, val parentId: Long? = null)
 
 /** 兩個互不相通的空間，各有自己的相片、相簿與開啟順序。 */
 enum class Space { MAIN, HIDDEN }
 
 /** 一個空間裡的全部內容；相片依拍攝時間由新到舊。 */
-data class Shelf(val photos: List<Photo>, val albums: List<Album>)
+data class Shelf(val photos: List<Photo>, val albums: List<Album>) {
+    private val children = albums.groupBy { it.parentId }
+    private val nested = HashMap<Long, List<Photo>>()
+
+    /** 下一層的相簿；null 代表最上層。 */
+    fun childrenOf(albumId: Long?): List<Album> = children[albumId].orEmpty()
+
+    /** 這本相簿底下每一層的子相簿，不含自己。 */
+    fun descendantsOf(album: Album): List<Album> = childrenOf(album.id).flatMap { listOf(it) + descendantsOf(it) }
+
+    /** 這本相簿和所有子相簿裡的相片，同一張只算一次。 */
+    fun allPhotosIn(album: Album): List<Photo> = nested.getOrPut(album.id) {
+        (listOf(album) + descendantsOf(album)).flatMap { it.photos }.distinctBy { it.id }
+    }
+
+    /** 含上層的名稱，例如「旅行 › 日本」；不同層可能有同名的相簿。 */
+    fun label(album: Album): String =
+        generateSequence(album) { child -> albums.find { it.id == child.parentId } }
+            .toList().asReversed().joinToString(" › ") { it.name }
+}
 
 /**
  * 相片與影片本體放在 App 的內部儲存空間（/data/data/<package>/files/photos）。
@@ -84,13 +103,13 @@ class PhotoStore(context: Context) {
      * 因此呼叫端可以放心在成功後刪除原始檔。同一個空間裡相同內容不會重複存放。
      * 整批完成後要呼叫 [reload]。
      *
-     * @param albumId 存入後放進這本相簿。
-     * @param albumName 沒有指定 [albumId] 時，放進這個名稱的相簿（沒有就建立）。
+     * @param albumId 存入後放進這本相簿；null 代表最上層。
+     * @param path 在 [albumId] 底下逐層往下的子相簿名稱，沒有的會建立；相片放進最後一層。
      */
     suspend fun add(
         space: Space,
         albumId: Long?,
-        albumName: String?,
+        path: List<String>,
         name: String,
         mime: String,
         takenAt: Long,
@@ -117,7 +136,7 @@ class PhotoStore(context: Context) {
                 val sha256 = digest.digest().toHex()
                 val known = find(sha256, space)
                 if (known != null) {
-                    db.writableDatabase.transaction { putInAlbum(this, known, space, albumId, albumName) }
+                    db.writableDatabase.transaction { putInAlbum(this, known, space, albumId, path) }
                     return@withLock
                 }
 
@@ -126,7 +145,7 @@ class PhotoStore(context: Context) {
                 runCatching { createThumb(photo) }
                 db.writableDatabase.transaction {
                     insert(this, photo, space)
-                    putInAlbum(this, photo.id, space, albumId, albumName)
+                    putInAlbum(this, photo.id, space, albumId, path)
                 }
             } finally {
                 tmp.delete()
@@ -153,15 +172,19 @@ class PhotoStore(context: Context) {
                     delete(ALBUM_PHOTOS, "photo_id = ?", arrayOf(photo.id))
                     update(PHOTOS, ContentValues().apply { put("space", to.ordinal) }, "id = ?", arrayOf(photo.id))
                 }
-                putInAlbum(this, twin ?: photo.id, to, albumId, null)
+                putInAlbum(this, twin ?: photo.id, to, albumId, emptyList())
             }
         }
         withContext(Dispatchers.IO) { duplicates.forEach(::deleteFiles) }
     }
 
-    /** 加進指定名稱的相簿；沒有這本相簿就建立。 */
-    suspend fun addToAlbum(photos: Collection<Photo>, space: Space, name: String) = change {
-        val id = albumNamed(this, space, name)
+    suspend fun addToAlbum(photos: Collection<Photo>, albumId: Long) = change {
+        photos.forEach { link(this, albumId, it.id) }
+    }
+
+    /** 在 [parentId] 底下建立相簿並放進相片；同一層已經有這個名稱時直接放進那一本。 */
+    suspend fun createAlbum(photos: Collection<Photo>, space: Space, parentId: Long?, name: String) = change {
+        val id = albumNamed(this, space, parentId, name)
         photos.forEach { link(this, id, it.id) }
     }
 
@@ -169,13 +192,13 @@ class PhotoStore(context: Context) {
         photos.forEach { delete(ALBUM_PHOTOS, "album_id = ? AND photo_id = ?", arrayOf("$albumId", it.id)) }
     }
 
-    /** 同一個空間已經有這個名稱時回傳 false。 */
+    /** 同一層已經有這個名稱時回傳 false。 */
     suspend fun renameAlbum(albumId: Long, name: String): Boolean = change {
         val values = ContentValues().apply { put("name", name) }
         updateWithOnConflict(ALBUMS, values, "id = ?", arrayOf("$albumId"), SQLiteDatabase.CONFLICT_IGNORE) > 0
     }
 
-    /** 只刪相簿，裡面的相片還在。 */
+    /** 連同子相簿一起刪除，裡面的相片還在。 */
     suspend fun deleteAlbum(albumId: Long) {
         change { delete(ALBUMS, "id = ?", arrayOf("$albumId")) }
     }
@@ -233,8 +256,8 @@ class PhotoStore(context: Context) {
         db.insertOrThrow(PHOTOS, null, values)
     }
 
-    private fun putInAlbum(db: SQLiteDatabase, photoId: String, space: Space, albumId: Long?, albumName: String?) {
-        val id = albumId ?: albumName?.let { albumNamed(db, space, it) } ?: return
+    private fun putInAlbum(db: SQLiteDatabase, photoId: String, space: Space, albumId: Long?, path: List<String>) {
+        val id = path.fold(albumId) { parent, name -> albumNamed(db, space, parent, name) } ?: return
         link(db, id, photoId)
     }
 
@@ -242,10 +265,15 @@ class PhotoStore(context: Context) {
         db.execSQL("INSERT OR IGNORE INTO $ALBUM_PHOTOS (album_id, photo_id) VALUES (?, ?)", arrayOf(albumId, photoId))
     }
 
-    private fun albumNamed(db: SQLiteDatabase, space: Space, name: String): Long {
-        db.execSQL("INSERT OR IGNORE INTO $ALBUMS (name, space) VALUES (?, ?)", arrayOf(name, space.ordinal))
-        return db.rawQuery("SELECT id FROM $ALBUMS WHERE name = ? AND space = ?", arrayOf(name, "${space.ordinal}"))
-            .use { it.moveToFirst(); it.getLong(0) }
+    private fun albumNamed(db: SQLiteDatabase, space: Space, parentId: Long?, name: String): Long {
+        db.execSQL(
+            "INSERT OR IGNORE INTO $ALBUMS (name, space, parent_id) VALUES (?, ?, ?)",
+            arrayOf(name, space.ordinal, parentId),
+        )
+        return db.rawQuery(
+            "SELECT id FROM $ALBUMS WHERE name = ? AND space = ${space.ordinal} AND IFNULL(parent_id, 0) = ${parentId ?: 0}",
+            arrayOf(name),
+        ).use { it.moveToFirst(); it.getLong(0) }
     }
 
     private fun refresh() {
@@ -259,10 +287,13 @@ class PhotoStore(context: Context) {
                 "SELECT album_id, photo_id FROM $ALBUM_PHOTOS JOIN $ALBUMS ON id = album_id WHERE space = ${space.ordinal}",
             ) { getLong(0) to getString(1) }.groupBy({ it.first }, { it.second })
             val albums = db.rows(
-                "SELECT id, name FROM $ALBUMS WHERE space = ${space.ordinal} ORDER BY name COLLATE LOCALIZED",
+                "SELECT id, name, parent_id FROM $ALBUMS WHERE space = ${space.ordinal} ORDER BY name COLLATE LOCALIZED",
             ) {
                 val inside = members[getLong(0)].orEmpty().toSet()
-                Album(getLong(0), getString(1), photos.filter { it.id in inside })
+                Album(
+                    getLong(0), getString(1), photos.filter { it.id in inside },
+                    parentId = if (isNull(2)) null else getLong(2),
+                )
             }
             Shelf(photos, albums)
         }
@@ -278,7 +309,7 @@ class PhotoStore(context: Context) {
         return if (ext == null) "" else ".$ext"
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "album.db", null, 3) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "album.db", null, 4) {
         override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
 
         override fun onCreate(db: SQLiteDatabase) {
@@ -300,6 +331,16 @@ class PhotoStore(context: Context) {
                 )
                 db.execSQL("DROP TABLE old_photos")
                 createAlbums(db)
+            } else if (oldVersion < 4) {
+                // 1.2.0 的相簿沒有上下層；「名稱不重複」要改成同一層才算，一樣只能重建表格。
+                // 先改名並搬完資料，最後才刪舊表，而且先刪關聯表，免得外鍵連帶刪掉分類。
+                db.execSQL("ALTER TABLE $ALBUMS RENAME TO old_albums")
+                db.execSQL("ALTER TABLE $ALBUM_PHOTOS RENAME TO old_album_photos")
+                createAlbums(db)
+                db.execSQL("INSERT INTO $ALBUMS (id, name, space) SELECT id, name, space FROM old_albums")
+                db.execSQL("INSERT INTO $ALBUM_PHOTOS SELECT album_id, photo_id FROM old_album_photos")
+                db.execSQL("DROP TABLE old_album_photos")
+                db.execSQL("DROP TABLE old_albums")
             }
         }
 
@@ -323,9 +364,11 @@ class PhotoStore(context: Context) {
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
                     space INTEGER NOT NULL,
-                    UNIQUE (name, space)
+                    parent_id INTEGER REFERENCES $ALBUMS(id) ON DELETE CASCADE
                 )""",
             )
+            // SQLite 把每個 NULL 都當成不同的值，所以最上層要換成 0 才比得出重複
+            db.execSQL("CREATE UNIQUE INDEX album_names ON $ALBUMS (space, IFNULL(parent_id, 0), name)")
             db.execSQL(
                 """CREATE TABLE $ALBUM_PHOTOS (
                     album_id INTEGER NOT NULL REFERENCES $ALBUMS(id) ON DELETE CASCADE,

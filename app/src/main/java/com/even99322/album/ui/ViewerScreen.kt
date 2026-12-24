@@ -36,8 +36,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.even99322.album.R
-import com.even99322.album.data.Album
 import com.even99322.album.data.Photo
+import com.even99322.album.data.Shelf
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -48,7 +48,7 @@ private val dateFormat = DateTimeFormatter.ofPattern("yyyy/M/d HH:mm")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ViewerScreen(vm: AlbumViewModel, photos: List<Photo>, albums: List<Album>, startId: String) {
+fun ViewerScreen(vm: AlbumViewModel, photos: List<Photo>, shelf: Shelf, startId: String) {
     val close = { vm.back() }
     if (photos.isEmpty()) {
         LaunchedEffect(Unit) { close() }
@@ -108,7 +108,11 @@ fun ViewerScreen(vm: AlbumViewModel, photos: List<Photo>, albums: List<Album>, s
     }
 
     if (deleting) DeleteDialog(1, { deleting = false }) { vm.delete(listOf(current)) }
-    if (adding) AddToAlbumDialog(albums, { adding = false }) { vm.addToAlbum(listOf(current), it) }
+    if (adding) AddToAlbumDialog(
+        shelf, shelf.albums, { adding = false },
+        onCreate = { vm.createAlbum(listOf(current), it) },
+        onPick = { vm.addToAlbum(listOf(current), it) },
+    )
     if (exporting) ExportDialog(1, { exporting = false }) { vm.export(listOf(current), it) }
 }
 

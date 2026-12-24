@@ -105,7 +105,7 @@ fun HomeScreen(vm: AlbumViewModel, shelf: Shelf, onAllowInstall: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             PrimaryTabRow(tab) {
                 Tab(tab == 0, onClick = { tab = 0 }, text = { Text("相片 ${shelf.photos.size}") })
-                Tab(tab == 1, onClick = { tab = 1; selection.clear() }, text = { Text("相簿 ${shelf.albums.size}") })
+                Tab(tab == 1, onClick = { tab = 1; selection.clear() }, text = { Text("相簿 ${shelf.childrenOf(null).size}") })
             }
             UpdateBanner(vm.updater, onAllowInstall)
             val bottom = padding.calculateBottomPadding() + if (selecting) 0.dp else FAB_SPACE
@@ -113,7 +113,7 @@ fun HomeScreen(vm: AlbumViewModel, shelf: Shelf, onAllowInstall: () -> Unit) {
                 when {
                     tab == 1 && shelf.albums.isEmpty() ->
                         Hint("還沒有相簿", "按「新增相簿」建立，或在「相片」長按選取幾張，再按「加入相簿」。")
-                    tab == 1 -> AlbumGrid(vm.store, shelf.albums, PaddingValues(12.dp, 12.dp, 12.dp, bottom)) {
+                    tab == 1 -> AlbumGrid(vm.store, shelf, PaddingValues(12.dp, 12.dp, 12.dp, bottom)) {
                         vm.open(Screen.AlbumView(it.id))
                     }
                     shelf.photos.isEmpty() ->
@@ -128,7 +128,7 @@ fun HomeScreen(vm: AlbumViewModel, shelf: Shelf, onAllowInstall: () -> Unit) {
         }
     }
 
-    if (naming) NameDialog("新增相簿", "", { naming = false }) { vm.addToAlbum(emptyList(), it) }
+    if (naming) NameDialog("新增相簿", "", { naming = false }) { vm.createAlbum(emptyList(), it) }
     if (settings) SettingsDialog(vm, shelf) { settings = false }
 }
 
@@ -139,7 +139,7 @@ fun AddButton(vm: AlbumViewModel, album: Album?) {
     val sources = buildList {
         if (album != null) add("從已存入的相片挑選" to Screen.Pick(vm.space, album.id))
         if (vm.space == Space.HIDDEN) add("從一般相簿移入" to Screen.Pick(Space.MAIN, album?.id))
-        add("從手機相簿存入" to Screen.Import(album?.id))
+        add("從手機存入相片或整個資料夾" to Screen.Import(album?.id))
     }
     ExtendedFloatingActionButton(
         text = { Text("加入") },
@@ -161,7 +161,7 @@ fun AddButton(vm: AlbumViewModel, album: Album?) {
 }
 
 @Composable
-private fun AlbumGrid(store: PhotoStore, albums: List<Album>, padding: PaddingValues, onOpen: (Album) -> Unit) =
+private fun AlbumGrid(store: PhotoStore, shelf: Shelf, padding: PaddingValues, onOpen: (Album) -> Unit) =
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
         contentPadding = padding,
@@ -169,7 +169,7 @@ private fun AlbumGrid(store: PhotoStore, albums: List<Album>, padding: PaddingVa
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(albums, key = { it.id }) { album ->
+        items(shelf.childrenOf(null), key = { it.id }) { album ->
             Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onOpen(album) }) {
                 Box(
                     Modifier
@@ -177,7 +177,7 @@ private fun AlbumGrid(store: PhotoStore, albums: List<Album>, padding: PaddingVa
                         .clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 ) {
-                    album.photos.firstOrNull()?.let {
+                    shelf.allPhotosIn(album).firstOrNull()?.let {
                         AsyncImage(store.thumb(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                 }
@@ -189,7 +189,7 @@ private fun AlbumGrid(store: PhotoStore, albums: List<Album>, padding: PaddingVa
                     modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp),
                 )
                 Text(
-                    "${album.photos.size}",
+                    countLabel(shelf, album),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
@@ -197,6 +197,12 @@ private fun AlbumGrid(store: PhotoStore, albums: List<Album>, padding: PaddingVa
             }
         }
     }
+
+/** 含所有子相簿的張數，例如「120 · 3 本子相簿」。 */
+fun countLabel(shelf: Shelf, album: Album): String {
+    val children = shelf.childrenOf(album.id).size
+    return "${shelf.allPhotosIn(album).size}" + if (children > 0) " · $children 本子相簿" else ""
+}
 
 @Composable
 fun Hint(title: String, text: String) = Box(

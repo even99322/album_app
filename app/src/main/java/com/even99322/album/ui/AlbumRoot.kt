@@ -168,7 +168,7 @@ private fun AlbumContent(vm: AlbumViewModel, onAllowInstall: () -> Unit) {
         }
         (stack.last() as? Screen.Viewer)?.let { viewer ->
             val album = shelf.albums.find { it.id == viewer.albumId }
-            ViewerScreen(vm, album?.photos ?: shelf.photos, shelf.albums, viewer.photoId)
+            ViewerScreen(vm, album?.photos ?: shelf.photos, shelf, viewer.photoId)
         }
         progress?.let { ProgressOverlay(it) }
         SnackbarHost(
