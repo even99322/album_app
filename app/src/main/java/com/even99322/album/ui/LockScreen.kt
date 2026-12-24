@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.even99322.album.AppLock
 
 @Composable
@@ -36,12 +36,12 @@ fun LockScreen(lock: AppLock) {
         lock.authenticate(context) { prompting = false }
     }
 
-    // 每次回到 App 自動詢問一次。要等視窗取得焦點，太早要求會被系統以「不在前景」拒絕；
+    // 每次回到 App（包括被其他視窗蓋住之後）自動詢問一次。要等視窗取得焦點，太早要求會被系統以「不在前景」拒絕；
     // 使用者取消後不再自動跳出，改由按鈕觸發。
     val focused = LocalWindowInfo.current.isWindowFocused
     var asked by remember { mutableStateOf(false) }
-    LifecycleStartEffect(Unit) {
-        onStopOrDispose { asked = false }
+    LifecycleResumeEffect(Unit) {
+        onPauseOrDispose { asked = false }
     }
     LaunchedEffect(focused, asked) {
         if (focused && !asked) {
