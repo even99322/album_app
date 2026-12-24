@@ -30,7 +30,7 @@ class Updater(private val context: Context, private val scope: CoroutineScope) {
     sealed interface State {
         data object Idle : State
         data object Checking : State
-        data object UpToDate : State
+        data class UpToDate(val announce: Boolean) : State
         data class Available(val release: Release) : State
         data class Downloading(val release: Release, val progress: Float) : State
         data class Ready(val release: Release, val apk: File) : State
@@ -59,7 +59,7 @@ class Updater(private val context: Context, private val scope: CoroutineScope) {
                 val release = withContext(Dispatchers.IO) { fetchLatest() }
                 if (release == null || !isNewer(release.version, BuildConfig.VERSION_NAME)) {
                     withContext(Dispatchers.IO) { dir.deleteRecursively() }
-                    _state.value = State.UpToDate
+                    _state.value = State.UpToDate(announce = !silent)
                     return@launch
                 }
                 _state.value = State.Available(release)
@@ -114,8 +114,9 @@ class Updater(private val context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    fun dismissError() {
-        (_state.value as? State.Failed)?.let { _state.value = it.retry }
+    /** 關閉錯誤或「已是最新版本」提示。 */
+    fun dismiss() {
+        _state.value = (_state.value as? State.Failed)?.retry ?: State.Idle
     }
 
     private fun fetchLatest(): Release? = connect(BuildConfig.UPDATE_API) { connection ->

@@ -22,7 +22,8 @@ Assert-Ok 'build'
 Copy-Item 'app\build\outputs\apk\release\app-release.apk' 'dist\album_app.apk' -Force
 
 git add -A;                          Assert-Ok 'git add'
-git commit -m "Release v$Version";   Assert-Ok 'git commit'
+git diff --cached --quiet
+if ($LASTEXITCODE -ne 0) { git commit -m "Release v$Version"; Assert-Ok 'git commit' }
 git tag "v$Version";                 Assert-Ok 'git tag'
 git push origin HEAD "v$Version";    Assert-Ok 'git push'
 Write-Host "Pushed v$Version. The release appears in about a minute:"

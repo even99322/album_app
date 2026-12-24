@@ -42,7 +42,11 @@ fun UpdateBanner(updater: Updater) {
     when (val s = state) {
         State.Idle -> Unit
         State.Checking -> Banner("正在檢查更新…")
-        State.UpToDate -> Unit
+        is State.UpToDate -> if (s.announce) {
+            Banner("已是最新版本 ${BuildConfig.VERSION_NAME}") {
+                TextButton(onClick = updater::dismiss) { Text("知道了") }
+            }
+        }
         is State.Available -> Banner(
             "有新版本 ${s.release.version}（${Formatter.formatFileSize(context, s.release.size)}）",
         ) {
@@ -69,7 +73,7 @@ fun UpdateBanner(updater: Updater) {
         }
         is State.Installing -> Banner("正在安裝 ${s.release.version}…")
         is State.Failed -> Banner(s.message) {
-            TextButton(onClick = updater::dismissError) { Text("知道了") }
+            TextButton(onClick = updater::dismiss) { Text("知道了") }
         }
     }
 }

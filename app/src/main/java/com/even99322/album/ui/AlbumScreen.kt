@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -66,6 +71,8 @@ fun AlbumScreen(vm: AlbumViewModel) {
     BackHandler(enabled = selecting) { selectedIds = emptySet() }
 
     Scaffold(
+        // 橫向時避開側邊導覽列與鏡頭開孔
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         topBar = {
             if (selecting) {
                 TopAppBar(
@@ -93,7 +100,7 @@ fun AlbumScreen(vm: AlbumViewModel) {
             if (!selecting) {
                 ExtendedFloatingActionButton(
                     text = { Text("加入相片") },
-                    icon = { Icon(Icons.Default.Add, null) },
+                    icon = { Icon(Icons.Default.Add, "加入相片") },
                     onClick = { vm.open(Screen.Import) },
                 )
             }
