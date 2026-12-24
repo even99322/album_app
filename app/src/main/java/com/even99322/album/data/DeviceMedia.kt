@@ -125,7 +125,7 @@ class DeviceMedia(private val context: Context) {
     private fun granted(permission: String) = context.checkSelfPermission(permission) == PERMISSION_GRANTED
 
     companion object {
-        const val EXPORT_DIR = "Pictures/私密相簿匯出"
+        const val EXPORT_DIR = "Pictures/匯出"
         val PERMISSIONS = arrayOf(
             READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, READ_MEDIA_VISUAL_USER_SELECTED, ACCESS_MEDIA_LOCATION,
         )

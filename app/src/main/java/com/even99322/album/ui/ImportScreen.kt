@@ -3,7 +3,6 @@ package com.even99322.album.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -53,17 +51,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.even99322.album.BuildConfig
+import com.even99322.album.data.Album
 import com.even99322.album.data.DeviceMedia
 import com.even99322.album.data.DeviceMedia.Access
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportScreen(vm: AlbumViewModel) {
+fun ImportScreen(vm: AlbumViewModel, album: Album?) {
     val access by vm.access.collectAsStateWithLifecycle()
     val all = vm.devicePhotos.collectAsStateWithLifecycle().value.orEmpty()
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     var removeOriginals by rememberSaveable { mutableStateOf(true) }
+    var byFolder by rememberSaveable { mutableStateOf(true) }
+    val columns by vm.columns.count.collectAsStateWithLifecycle()
 
     val folders = remember(all) { all.groupingBy { it.folder }.eachCount().entries.sortedByDescending { it.value } }
     val visible = remember(all, folder) { if (folder == null) all else all.filter { it.folder == folder } }
@@ -77,16 +78,15 @@ fun ImportScreen(vm: AlbumViewModel) {
         vm.refreshDevicePhotos()
         onPauseOrDispose { }
     }
-    BackHandler { vm.open(Screen.Album) }
 
     Scaffold(
         // 橫向時避開側邊導覽列與鏡頭開孔
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         topBar = {
             TopAppBar(
-                title = { Text(if (selected.isEmpty()) "選擇要存入的項目" else "已選 ${selected.size} 項") },
+                title = { Text(if (selected.isEmpty()) "選擇要存入${album?.let { "「${it.name}」" }.orEmpty()}的項目" else "已選 ${selected.size} 項") },
                 navigationIcon = {
-                    IconButton(onClick = { vm.open(Screen.Album) }) {
+                    IconButton(onClick = vm::back) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
                 },
@@ -106,8 +106,11 @@ fun ImportScreen(vm: AlbumViewModel) {
                 Surface(tonalElevation = 3.dp) {
                     Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         CheckRow("存入後刪除手機裡的原始檔", removeOriginals) { removeOriginals = it }
+                        if (album == null) {
+                            CheckRow("依手機裡的資料夾分到同名相簿", byFolder) { byFolder = it }
+                        }
                         Button(
-                            onClick = { vm.import(selected, removeOriginals) },
+                            onClick = { vm.import(selected, removeOriginals, album?.id, byFolder) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(if (removeOriginals) "移入 ${selected.size} 項" else "複製 ${selected.size} 項") }
                     }
@@ -141,11 +144,11 @@ fun ImportScreen(vm: AlbumViewModel) {
                 }
             }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(110.dp),
+                columns = photoCells(columns),
                 contentPadding = PaddingValues(top = 4.dp, bottom = padding.calculateBottomPadding()),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().pinchColumns(vm.columns),
             ) {
                 items(visible, key = { it.id }) { photo ->
                     val isSelected = photo.id in selectedIds

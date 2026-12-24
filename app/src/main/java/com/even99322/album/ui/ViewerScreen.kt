@@ -1,7 +1,6 @@
 package com.even99322.album.ui
 
 import android.app.Activity
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +11,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,8 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.even99322.album.R
+import com.even99322.album.data.Album
+import com.even99322.album.data.Photo
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -47,10 +48,8 @@ private val dateFormat = DateTimeFormatter.ofPattern("yyyy/M/d HH:mm")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ViewerScreen(vm: AlbumViewModel, startId: String) {
-    val photos = vm.store.photos.collectAsStateWithLifecycle().value.orEmpty()
-    val close = { vm.open(Screen.Album) }
-    BackHandler(onBack = close)
+fun ViewerScreen(vm: AlbumViewModel, photos: List<Photo>, albums: List<Album>, startId: String) {
+    val close = { vm.back() }
     if (photos.isEmpty()) {
         LaunchedEffect(Unit) { close() }
         return
@@ -61,6 +60,7 @@ fun ViewerScreen(vm: AlbumViewModel, startId: String) {
     var showBars by remember { mutableStateOf(true) }
     var deleting by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
 
     SystemBars(visible = showBars)
 
@@ -93,6 +93,7 @@ fun ViewerScreen(vm: AlbumViewModel, startId: String) {
                     IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
                 },
                 actions = {
+                    IconButton(onClick = { adding = true }) { Icon(Icons.Default.Add, "加入相簿") }
                     IconButton(onClick = { exporting = true }) { Icon(painterResource(R.drawable.ic_export), "匯出") }
                     IconButton(onClick = { deleting = true }) { Icon(Icons.Default.Delete, "刪除") }
                 },
@@ -107,6 +108,7 @@ fun ViewerScreen(vm: AlbumViewModel, startId: String) {
     }
 
     if (deleting) DeleteDialog(1, { deleting = false }) { vm.delete(listOf(current)) }
+    if (adding) AddToAlbumDialog(albums, { adding = false }) { vm.addToAlbum(listOf(current), it) }
     if (exporting) ExportDialog(1, { exporting = false }) { vm.export(listOf(current), it) }
 }
 

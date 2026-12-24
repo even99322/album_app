@@ -28,6 +28,7 @@ import coil3.compose.AsyncImage
 
 /**
  * @param durationMs 影片長度，相片為 0。
+ * @param sharp 格子很大時改用的原檔，載入前先顯示 [model]。
  * @param selected null 代表目前不是選取模式。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -36,6 +37,7 @@ fun PhotoCell(
     model: Any,
     description: String,
     durationMs: Long,
+    sharp: Any? = null,
     selected: Boolean?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
@@ -47,22 +49,21 @@ fun PhotoCell(
             .semantics { if (selected != null) this.selected = selected }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        AsyncImage(
-            model = model,
-            contentDescription = description,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().padding(if (selected == true) 10.dp else 0.dp),
-        )
+        val image = Modifier.fillMaxSize().padding(if (selected == true) 10.dp else 0.dp)
+        AsyncImage(model, description, image, contentScale = ContentScale.Crop)
+        if (sharp != null) AsyncImage(sharp, null, image, contentScale = ContentScale.Crop)
         if (durationMs > 0) {
             Text(
                 "▶ ${DateUtils.formatElapsedTime(durationMs / 1000)}",
                 color = Color.White,
                 style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp)
+                    .padding(3.dp)
                     .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
             )
         }
         if (selected != null) {

@@ -22,6 +22,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) (application as AlbumApp).lock.lock()
+        if (!isChangingConfigurations) (application as AlbumApp).lock.close()
     }
 }

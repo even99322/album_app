@@ -81,4 +81,6 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     testImplementation(libs.junit)
+    // Android 內建的 org.json 在本機測試裡只有空殼
+    testImplementation(libs.json)
 }
