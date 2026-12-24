@@ -126,14 +126,19 @@ class StockFeed(context: Context) {
     /** 搜尋清單以外的股票；找不到時回傳 null，連不上網路時丟出例外。 */
     suspend fun lookUp(query: String): Stock? = withContext(Dispatchers.IO) {
         val symbol = yahooSymbol(query) ?: return@withContext null
-        val text = try {
-            get(yahooUrl(symbol))
-        } catch (e: FileNotFoundException) {
-            return@withContext null
+        // 台股分上市（.TW）和上櫃（.TWO）
+        val candidates = if (symbol.endsWith(".TW")) listOf(symbol, symbol + "O") else listOf(symbol)
+        candidates.firstNotNullOfOrNull { candidate ->
+            val snapshot = try {
+                parseYahoo(get(yahooUrl(candidate)))
+            } catch (e: FileNotFoundException) {
+                null
+            }
+            snapshot?.let {
+                publish(candidate, it)
+                Stock(candidate, it.name ?: candidate, Source.YAHOO)
+            }
         }
-        val snapshot = parseYahoo(text) ?: return@withContext null
-        publish(symbol, snapshot)
-        Stock(symbol, snapshot.name ?: symbol, Source.YAHOO)
     }
 
     private fun publish(symbol: String, snapshot: Snapshot?) {
