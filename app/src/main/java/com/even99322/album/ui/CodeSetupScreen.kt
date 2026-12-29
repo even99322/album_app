@@ -93,7 +93,7 @@ fun CodeSetupScreen(feed: StockFeed, lock: AppLock, space: Space, onDone: () -> 
     BackHandler(enabled = onCancel != null) { onCancel?.invoke() }
 
     Column(
-        Modifier.fillMaxSize().background(colors.background).verticalScroll(rememberScrollState()).safeDrawingPadding(),
+        Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().verticalScroll(rememberScrollState()),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -132,10 +132,11 @@ fun CodeSetupScreen(feed: StockFeed, lock: AppLock, space: Space, onDone: () -> 
                 }
             }
         }
-        StockList(ALL_STOCKS, quotes, history, colors, selected = null) { tap(it.symbol) }
+        // 和股市畫面的「自選股」是同一份清單，設定時看到的和之後要點的才會一致
+        StockList(WATCHLIST, quotes, history, colors, selected = null) { tap(it.symbol) }
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            if (onCancel != null) TextButton(onClick = onCancel) { Text("取消") }
-            if (first != null || entered.isNotEmpty()) TextButton(onClick = { restart(null) }) { Text("重來") }
+            if (onCancel != null) TextButton(onClick = onCancel) { Text("取消", color = colors.accent) }
+            if (first != null || entered.isNotEmpty()) TextButton(onClick = { restart(null) }) { Text("重來", color = colors.accent) }
         }
     }
 }
