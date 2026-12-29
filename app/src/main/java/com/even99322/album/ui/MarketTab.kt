@@ -61,7 +61,6 @@ import com.even99322.album.stock.Quote
 import com.even99322.album.stock.Stock
 import com.even99322.album.stock.StockFeed
 import com.even99322.album.stock.TAIEX
-import com.even99322.album.stock.WATCHLIST
 import com.even99322.album.stock.monthPercent
 import com.even99322.album.stock.searchStocks
 import kotlinx.coroutines.CancellationException
@@ -112,7 +111,8 @@ fun MarketTab(feed: StockFeed, lock: AppLock, colors: StockColors, symbol: Strin
         val selected = ALL_STOCKS.find { it.symbol == symbol } ?: TAIEX
         StockPanel(selected, quotes[selected.symbol], history[selected.symbol].orEmpty(), colors)
         SectionTitle("自選股", "今日漲跌", colors)
-        StockList(WATCHLIST, quotes, history, colors, symbol, tap)
+        // 和設定順序的畫面是同一份清單
+        StockList(ALL_STOCKS, quotes, history, colors, symbol, tap)
         Text(
             "資料來源：臺灣證券交易所、臺灣期貨交易所、Yahoo Finance",
             color = colors.muted,
